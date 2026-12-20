@@ -199,6 +199,24 @@ export function exceedPresentation(type: string, previous: ExceedState,
   };
 }
 
+/**
+ * Layouts differ in which instant-accel gauge panels they define. The CN `v1_exceed` and `xun`
+ * layouts have `instAccelGauge`, `instAccelGaugeUsable` and `instAccelGaugeOn`; the Taiwan
+ * `tw_v1_exceed` / `tw_v1_love` layouts have no `instAccelGaugeUsable`. In the usable state
+ * exactly one of the three panels is shown, so a layout without the usable panel would show none,
+ * and the bar placement (which anchors on a visible gauge panel) would fail. Show the idle gauge
+ * panel instead when the usable one is missing (or the "on" panel if the layout has no idle one).
+ * Returns `visibility` unchanged when the layout defines the usable panel.
+ */
+export function exceedVisibilityForLayout(visibility: Record<string, boolean>,
+  names: ReadonlySet<string>): Record<string, boolean> {
+  if (visibility.instAccelGaugeUsable !== true || names.has("instAccelGaugeUsable")) return visibility;
+  const fallback = names.has("instAccelGauge") ? "instAccelGauge"
+    : names.has("instAccelGaugeOn") ? "instAccelGaugeOn" : undefined;
+  if (fallback === undefined) return visibility;
+  return { ...visibility, [fallback]: true };
+}
+
 export function checkedGaugeRatio(value: number): number {
   if (!Number.isFinite(value))
     throw new Error(`P3528 instant gauge ratio=${value} 无效。`);
@@ -348,7 +366,7 @@ export class V1TachometerPresentation {
       });
       const exceed = exceedPresentation(type, this.exceed, this.exceedSource);
       this.exceed = exceed.state;
-      Object.assign(visibility, exceed.visibility);
+      Object.assign(visibility, exceedVisibilityForLayout(exceed.visibility, this.names));
       for (const name of exceed.play)
         if (this.play1SPanelNames.has(name))
           play.push({ name, durationMs: 0, sourceTickMs: frame.sourceTickMs });
